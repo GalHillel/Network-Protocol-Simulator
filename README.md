@@ -1,118 +1,42 @@
-# Network Protocol Simulator & Analysis Tool
+# Network Protocol Simulator
 
-![Python Version](https://img.shields.io/badge/python-3.13+-blue.svg)
-![License](https://img.shields.io/badge/license-MIT-green.svg)
-![Build](https://img.shields.io/badge/build-passing-brightgreen.svg)
+A Python networking lab for examining DNS, DHCP, HTTP over TCP, and reliable file transfer built on UDP. Each service runs independently behind a shared server lifecycle. The repository is a learning and testing environment, not a drop-in replacement for a production network stack.
 
-A high-performance, multithreaded networking laboratory implementing core OSI-model protocols from the ground up using low-level socket programming. This project demonstrates deep systems engineering principles, featuring infrastructure services (DNS, DHCP) and transport layer innovations (Reliable UDP).
+## What to inspect
 
----
-
-## 🏗 System Architecture
-
-The simulator follows a modular architecture where each protocol is implemented as an independent server extending a common `BaseServer` lifecycle.
+| Component | What it demonstrates |
+| --- | --- |
+| [Reliable UDP](rudp/) | Acknowledgments, sequence tracking, and retransmission with exponential backoff. |
+| [DNS](dns_srv/) and [DHCP](dhcp/) | Name resolution and caching; address allocation and lease handling. |
+| [HTTP over TCP](http_srv/) | A comparison point for file-transfer behavior. |
+| [Shared server code](core/) and [tests](tests/) | Lifecycle, concurrency, and checks for protocol behavior. |
 
 ```mermaid
-graph TD
-    Dashboard[Simulator Dashboard] -->|spawns| DNSSrv[DNS Recursive Resolver]
-    Dashboard -->|spawns| DHCPSrv[DHCP Infrastructure]
-    Dashboard -->|spawns| TCPSrv[HTTP over TCP]
-    Dashboard -->|spawns| RUDPSrv[HTTP over RUDP]
-    
-    subgraph "Infrastructure Layer"
-        DNSSrv
-        DHCPSrv
-    end
-    
-    subgraph "Transport Layer"
-        TCPSrv
-        RUDPSrv
-    end
-    
-    UDPSock[UDP Socket] --- DNSSrv
-    UDPSock --- DHCPSrv
-    TCPSock[TCP Socket] --- TCPSrv
-    UDPSock --- RUDPSrv
+flowchart LR
+  Demo[Dashboard or CLI demo] --> S[Shared server lifecycle]
+  S --> DNS[DNS]
+  S --> DHCP[DHCP]
+  S --> TCP[HTTP over TCP]
+  S --> UDP[Reliable UDP]
 ```
 
----
-
-## 🚀 Key Features
-
-### 1. Reliable UDP (RUDP) Interface
-Unlike standard UDP, our custom RUDP implementation ensures 100% data integrity over lossy channels using:
-- **Stop-and-Wait ARQ**: Positive acknowledgments for Every chunk.
-- **Exponential Backoff**: Intelligent retransmission timeouts (1s to 8s).
-- **Packet Serialization**: custom binary headers with sequence tracking and flags.
-
-### 2. DNS Recursive Resolver
-A professional-grade DNS service featuring:
-- **Thread-safe Caching**: Atomic record management.
-- **Upstream Recursion**: Failover to public resolvers via `dnspython`.
-- **Dynamic Updates**: Secondary listener for live cache injection.
-
-### 3. DHCP Infrastructure
-Simulates the critical network provisioning cycle:
-- **DORA Machine**: Complete Discover, Offer, Request, Ack state machine.
-- **Pool Management**: Automated CIDR-aware IP allocation.
-- **MAC-to-IP Binding**: Persistent lease tracking.
-
-### 4. HTTP over TCP
-Standardized file transfer implementation serving as a control group for protocol performance analysis.
-
----
-
-## 🚦 Getting Started
-
-### Installation
+## Run locally
 
 ```bash
-# Clone the repository
-git clone https://github.com/GalHillel/Network-Protocol-Simulator.git
-cd Network-Protocol-Simulator
-
-# Install pinned dependencies
-pip install -r requirements.txt
-```
-
-### Running the Dashboard
-
-The primary entry point is the `network_simulator.py` GUI, which orchestrates all services:
-
-```bash
+python -m pip install -r requirements.txt
 python network_simulator.py
 ```
 
-### Protocol Demos
-
-Standalone scripts for headless protocol testing are located in `examples/`:
+The GUI requires Tkinter. Use an isolated test environment for network experiments, especially DHCP. The headless demos are in [examples/](examples/); start with [the RUDP demo](examples/run_rudp_demo.py) or [the DNS demo](examples/run_dns_demo.py). If a test or demo relies on a configured port or upstream resolver, consult the relevant protocol notes first.
 
 ```bash
-# Test RUDP reliability
-python examples/run_rudp_demo.py
-
-# Test DNS resolution
-python examples/run_dns_demo.py
+python -m pytest -v
 ```
 
----
+The tests characterize behavior in specific scenarios. Retransmission helps tolerate packet loss; it does not guarantee delivery under all network conditions.
 
-## 🧪 Automated Testing
+## Design notes
 
-The project includes a comprehensive suite of 46+ tests covering protocol mechanics, stress scenarios, and network simulation.
+[Architecture](docs/architecture.md) · [Protocol specs](docs/protocols.md) · [RUDP design](docs/rudp-design.md) · [Traffic analysis](docs/wireshark-analysis.md)
 
-```bash
-pytest -v
-```
-
----
-
-## 📘 Documentation
-
-- [**Architecture Overview**](docs/architecture.md) - Design patterns and class hierarchies.
-- [**Protocol Specifications**](docs/protocols.md) - Wire format and state machine details.
-- [**RUDP Design Deep-Dive**](docs/rudp-design.md) - Retransmission logic and overhead analysis.
-- [**Traffic Inspection**](docs/wireshark-analysis.md) - Wireshark pcap analysis guidelines.
-
----
-*Developed by Gal Hillel — Senior Software Engineer specializing in Systems & Infrastructure.*
+Built by Gal Hillel as a systems and networking project. [MIT License](LICENSE).
