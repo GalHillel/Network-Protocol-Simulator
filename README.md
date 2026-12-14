@@ -2,6 +2,15 @@
 
 A Python networking lab for examining DNS, DHCP, HTTP over TCP, and reliable file transfer built on UDP. Each service runs independently behind a shared server lifecycle. The repository is a learning and testing environment, not a drop-in replacement for a production network stack.
 
+## A headless demo on loopback
+
+```bash
+python -m pip install -r requirements.txt
+python examples/run_rudp_demo.py
+```
+
+Follow a frame through send → ACK (or timeout and retransmission), then connect the behavior to the [RUDP design notes](docs/rudp-design.md) and [RUDP tests](tests/test_rudp.py). The demo uses loopback; the DHCP and DNS tools are separate lab services. Use an isolated environment rather than starting them on a shared network.
+
 ## What to inspect
 
 | Component | What it demonstrates |
