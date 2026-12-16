@@ -1,68 +1,99 @@
-# System Architecture & Networking Model
-
-The Network Protocol Simulator is a distributed, multithreaded environment designed to showcase professional implementation of core internet protocols. It transitions from traditional synchronous socket patterns to modern, event-driven management.
-
----
-
-## 🏛 Component Hierarchy
-
-The system is organized into three distinct layers:
-
-1.  **Orchestration Layer**: The `network_simulator.py` GUI and `SimulationManager` handle process lifecycle, subprocess spawning, and graceful teardown.
-2.  **Infrastructure Layer**: DNS and DHCP services providing the foundation for network addressability (IP allocation) and name resolution.
-3.  **Application/Transport Layer**: HTTP services implemented over both standard TCP (stream-based) and custom RUDP (packet-based reliability).
+# Architecture
 
 ```mermaid
-graph TD
-    UI[GUI Dashboard] --> |Subprocess| DNSSrv["DNS Server (UDP 5353)"]
-    UI --> |Subprocess| DHCPSrv["DHCP Server (UDP 67)"]
-    UI --> |Subprocess| TCPSrv["HTTP Server (TCP 9898)"]
-    UI --> |Subprocess| RUDPSrv["RUDP Server (UDP 7878)"]
-    
-    subgraph "Core Networking Utility (core/)"
-        BaseSrv[BaseServer Class]
-        SocketMgr[Socket Manager]
-        LogCfg[Logging Engine]
-    end
-    
-    DNSSrv -.-> |Inherits| BaseSrv
-    DHCPSrv -.-> |Inherits| BaseSrv
-    TCPSrv -.-> |Inherits| BaseSrv
-    RUDPSrv -.-> |Inherits| BaseSrv
+flowchart TB
+  subgraph interfaces
+    CLI[cli.py]
+    WEB[web: page and local API]
+  end
+  subgraph lab
+    EXP[experiment.py]
+    SVC[services.py]
+    MET[metrics.py]
+  end
+  subgraph protocols
+    RUDP[rudp]
+    HTTP[http]
+    DNS[dns]
+    DHCP[dhcp]
+  end
+  LINK[link.py and impairment.py]
+  subgraph base
+    SERVICE[service.py]
+    NET[net.py]
+    FILES[files.py]
+    TRACE[trace.py]
+  end
+  CLI --> EXP
+  WEB --> EXP
+  WEB --> SVC
+  EXP --> RUDP & HTTP & LINK
+  SVC --> DNS & DHCP & LINK
+  MET --> TRACE
+  RUDP & HTTP & DNS & DHCP & LINK --> SERVICE & NET & TRACE
+  RUDP & HTTP --> FILES
 ```
 
----
+Dependencies point down. A protocol knows nothing about the lab, and the lab knows nothing about the page.
 
-## 🛠 Shared Infrastructure (`core/`)
+| Module | Responsibility |
+| --- | --- |
+| [`rudp/packet.py`](../src/netlab/rudp/packet.py) | The wire format and the arithmetic of sequence numbers |
+| [`rudp/engine.py`](../src/netlab/rudp/engine.py) | Sender and receiver as state machines, without I/O |
+| [`rudp/server.py`](../src/netlab/rudp/server.py), [`client.py`](../src/netlab/rudp/client.py) | Sockets, files and sessions around the engine |
+| [`impairment.py`](../src/netlab/impairment.py) | Decides the fate of a packet, without I/O |
+| [`link.py`](../src/netlab/link.py) | Applies the decision to real traffic |
+| [`service.py`](../src/netlab/service.py) | Start, stop and the event loop of every server |
+| [`net.py`](../src/netlab/net.py) | Sockets on three operating systems |
+| [`files.py`](../src/netlab/files.py) | The only code that turns a name from the network into a path |
+| [`trace.py`](../src/netlab/trace.py) | The ordered list of events |
+| [`lab/`](../src/netlab/lab) | Experiments, metrics, scenarios, benchmark and services for the page |
+| [`web/`](../src/netlab/web) | The local API and the page |
 
-To ensure "Don't Repeat Yourself" (DRY) principles, critical logic is abstracted into the `core/` package:
+## From a packet to the screen
 
-### 1. `BaseServer` Abstraction
-All protocol servers inherit from `BaseServer`. It provides a standardized lifecycle:
--   `start()`: Spawns the main serve loop in a background thread.
--   `shutdown()`: Orchestrates safe socket closure and thread joining (Event-based).
--   `_serve_forever()`: An abstract hook where specific protocol logic is implemented.
+1. The sender's state machine emits `send_data` and returns a packet. The server writes it to its socket.
+2. The link receives the datagram, asks `Impairment.judge` what to do, and emits `packet` or `drop` with the raw bytes. It puts each copy in a heap that is ordered by delivery time.
+3. When the time comes, the link sends the copy and emits `deliver`.
+4. The client checks the packet and passes it to the receiver, which emits `deliver`, `held` or `duplicate` and returns an ACK.
+5. `metrics.py` counts these events. The page receives the same events and draws them.
 
-### 2. `SocketManager`
-Handles low-level socket operations with robust error checking, specifically addressing common socket failures like `WinError 10038` and ensuring safe multi-threaded access to raw descriptors.
+The page moves one clock over the recording. It can be slower than the run, and the label above the wire says whether the run is live, still running or a replay. A lost packet has no arrival time, so its line ends at a place inside the link that has no meaning. Everything else is at its measured time.
 
-### 3. `LoggingConfig`
-Centralized structured logging using Python's `logging` module. Replaces `print` statements with level-filtered, timestamped logs for professional observability.
+## Threads
 
----
+| Where | Threads | Why |
+| --- | --- | --- |
+| RUDP, DNS, DHCP, UDP link | One event loop for each service | The work for each packet is tiny, and one owner of the state needs no locks |
+| HTTP server | One for each connection, up to 32 | Blocking code is the simplest way to follow a stream, and connections are few |
+| TCP link | One for each connection and four more for its two directions | Reading must go on while a delayed chunk waits |
+| Lab | One run at a time | Runs that compete for the processor would disturb each other's measurements |
 
-## 🧵 Concurrency Model
+Python's global interpreter lock lets one thread run Python code at a time. These services wait for the network almost all the time, so it costs little. It does limit the highest speed: the client, the link and the server of an experiment share one processor core.
 
-The simulator utilizes a **One-Thread-Per-Connection** (or listener) model:
+`Service.start` returns after the sockets are bound. A port that is in use is an exception in the caller, and a test never has to sleep until a server is ready. `Service.stop` wakes the loop through a socket pair, waits for it, and closes everything. A test fixture checks after every test that no thread is left.
 
--   **Parallel Listeners**: The DNS server runs two independent UDP listener threads (Query and Administrative Update) using shared thread-safe caches.
--   **Dynamic Workers**: The HTTP and RUDP servers spawn transient worker threads for individual file transfers, preventing a single slow download from blocking subsequent protocol handshakes.
--   **Thread Safety**: Mutual Exclusion (Locks) are used in the DHCP IP pool and DNS cache to prevent race conditions during concurrent allocations.
+## Three operating systems
 
----
+| Problem | Answer in the code |
+| --- | --- |
+| On Windows `SO_REUSEADDR` lets another program take the port | `SO_EXCLUSIVEADDRUSE` there, `SO_REUSEADDR` elsewhere |
+| On Windows `select` wakes on a 15.6 ms tick, longer than some delays of the link | Sleep in steps of 0.5 ms near a deadline |
+| On Windows a UDP socket reports that an earlier packet met a closed port | Ignored, because UDP has no connection to lose |
+| On Windows a `recv` with a timeout does not wake when another thread shuts the socket down | TCP waits are cut in slices of 50 ms |
+| Socket buffers are small by default and a window is sent in a burst | A request for 4 MiB, and the system's limit if it refuses |
 
-## 🛡 Fault Tolerance & Reliability
+## Security
 
--   **Process Isolation**: Each protocol runs in its own process. A logic error in the custom RUDP handler cannot corrupt the memory space of the DNS or DHCP services.
--   **Graceful Degradation**: If broadcast traffic is blocked (common on some OS environments), the DHCP server automatically falls back to unicast/localhost signaling to ensure simulation continuity.
--   **Resource Cleanup**: Finalizers and `atexit` handlers ensure that no dangling sockets or orphan processes remain after the dashboard is closed.
+The lab is for one person on one computer, so the boundary is the loopback interface. `net.loopback` refuses every other address, also in code that uses the library.
+
+| Input | Protection |
+| --- | --- |
+| File names from RUDP, HTTP and the page | `files.py`: one plain name, no separators, drives, streams or device names, and no link that leads outside |
+| Packets | Length, type and checksum before use. Limits for sessions, windows, names and records. Tested with thousands of damaged messages. |
+| HTTP requests | Limits for the size and time of the headers and for connections. Two `Content-Length` or `Host` headers are refused. |
+| DNS answers | Random port and id, and the question must match |
+| Other websites in the same browser | `Host` and `Origin` are checked, so neither DNS rebinding nor a forged form can use the API. The content policy allows only the lab's own files. |
+| Saved runs | Parsed as data. Their numbers are computed again from the events. |
+
+The first version fetched any URL that a client named and wrote to any path. Both are gone.

@@ -1,0 +1,231 @@
+{
+  "version": "1.0.0",
+  "date": "2026-12-16",
+  "system": "Windows 11, AMD64",
+  "processors": 8,
+  "python": "3.13.1",
+  "bytes": 262144,
+  "repeats": 5,
+  "rows": [
+    {
+      "link": "No delay",
+      "method": "RUDP, window 1",
+      "goodput_kbps": 29390.4,
+      "min_kbps": 18383.3,
+      "max_kbps": 30476.5,
+      "seconds": 0.071355,
+      "retransmissions": 0,
+      "rtt_ms": 0.263
+    },
+    {
+      "link": "No delay",
+      "method": "RUDP, window 8",
+      "goodput_kbps": 41944.7,
+      "min_kbps": 35587.2,
+      "max_kbps": 46432.1,
+      "seconds": 0.049998,
+      "retransmissions": 0,
+      "rtt_ms": 1.585
+    },
+    {
+      "link": "No delay",
+      "method": "RUDP, window 64",
+      "goodput_kbps": 52981.1,
+      "min_kbps": 48150.6,
+      "max_kbps": 56495.0,
+      "seconds": 0.039583,
+      "retransmissions": 0,
+      "rtt_ms": 9.187
+    },
+    {
+      "link": "No delay",
+      "method": "HTTP over TCP",
+      "goodput_kbps": 97005.0,
+      "min_kbps": 69325.0,
+      "max_kbps": 172335.6,
+      "seconds": 0.021619,
+      "retransmissions": 0,
+      "rtt_ms": null
+    },
+    {
+      "link": "RTT 20 ms",
+      "method": "RUDP, window 1",
+      "goodput_kbps": 439.5,
+      "min_kbps": 439.0,
+      "max_kbps": 441.4,
+      "seconds": 4.771972,
+      "retransmissions": 0,
+      "rtt_ms": 21.477
+    },
+    {
+      "link": "RTT 20 ms",
+      "method": "RUDP, window 8",
+      "goodput_kbps": 3059.1,
+      "min_kbps": 3014.3,
+      "max_kbps": 3099.8,
+      "seconds": 0.685554,
+      "retransmissions": 0,
+      "rtt_ms": 22.927
+    },
+    {
+      "link": "RTT 20 ms",
+      "method": "RUDP, window 64",
+      "goodput_kbps": 14661.6,
+      "min_kbps": 14523.0,
+      "max_kbps": 15355.7,
+      "seconds": 0.143037,
+      "retransmissions": 0,
+      "rtt_ms": 23.211
+    },
+    {
+      "link": "RTT 20 ms",
+      "method": "HTTP over TCP",
+      "goodput_kbps": 59693.5,
+      "min_kbps": 40222.3,
+      "max_kbps": 81291.3,
+      "seconds": 0.035132,
+      "retransmissions": 0,
+      "rtt_ms": null
+    },
+    {
+      "link": "RTT 100 ms",
+      "method": "RUDP, window 1",
+      "goodput_kbps": 92.7,
+      "min_kbps": 92.6,
+      "max_kbps": 92.8,
+      "seconds": 22.614695,
+      "retransmissions": 0,
+      "rtt_ms": 102.189
+    },
+    {
+      "link": "RTT 100 ms",
+      "method": "RUDP, window 8",
+      "goodput_kbps": 677.1,
+      "min_kbps": 676.1,
+      "max_kbps": 677.6,
+      "seconds": 3.097311,
+      "retransmissions": 0,
+      "rtt_ms": 103.054
+    },
+    {
+      "link": "RTT 100 ms",
+      "method": "RUDP, window 64",
+      "goodput_kbps": 3340.9,
+      "min_kbps": 3281.0,
+      "max_kbps": 3345.7,
+      "seconds": 0.62772,
+      "retransmissions": 0,
+      "rtt_ms": 104.792
+    },
+    {
+      "link": "RTT 100 ms",
+      "method": "HTTP over TCP",
+      "goodput_kbps": 17309.7,
+      "min_kbps": 15561.3,
+      "max_kbps": 18385.1,
+      "seconds": 0.121155,
+      "retransmissions": 0,
+      "rtt_ms": null
+    },
+    {
+      "link": "RTT 20 ms, 2% loss",
+      "method": "RUDP, window 1",
+      "goodput_kbps": 356.4,
+      "min_kbps": 333.4,
+      "max_kbps": 399.5,
+      "seconds": 5.884606,
+      "retransmissions": 10,
+      "rtt_ms": 21.494
+    },
+    {
+      "link": "RTT 20 ms, 2% loss",
+      "method": "RUDP, window 8",
+      "goodput_kbps": 2581.8,
+      "min_kbps": 2469.6,
+      "max_kbps": 3080.0,
+      "seconds": 0.812296,
+      "retransmissions": 5,
+      "rtt_ms": 22.635
+    },
+    {
+      "link": "RTT 20 ms, 2% loss",
+      "method": "RUDP, window 64",
+      "goodput_kbps": 11032.5,
+      "min_kbps": 10063.2,
+      "max_kbps": 14754.9,
+      "seconds": 0.190089,
+      "retransmissions": 5,
+      "rtt_ms": 23.873
+    },
+    {
+      "link": "RTT 20 ms, 10% loss",
+      "method": "RUDP, window 1",
+      "goodput_kbps": 169.1,
+      "min_kbps": 143.6,
+      "max_kbps": 177.5,
+      "seconds": 12.404512,
+      "retransmissions": 52,
+      "rtt_ms": 21.515
+    },
+    {
+      "link": "RTT 20 ms, 10% loss",
+      "method": "RUDP, window 8",
+      "goodput_kbps": 1260.9,
+      "min_kbps": 732.7,
+      "max_kbps": 1893.6,
+      "seconds": 1.663202,
+      "retransmissions": 29,
+      "rtt_ms": 22.88
+    },
+    {
+      "link": "RTT 20 ms, 10% loss",
+      "method": "RUDP, window 64",
+      "goodput_kbps": 8842.0,
+      "min_kbps": 1207.8,
+      "max_kbps": 9099.5,
+      "seconds": 0.237182,
+      "retransmissions": 26,
+      "rtt_ms": 24.296
+    },
+    {
+      "link": "RTT 20 ms, 4 Mbit/s",
+      "method": "RUDP, window 1",
+      "goodput_kbps": 394.8,
+      "min_kbps": 394.0,
+      "max_kbps": 396.2,
+      "seconds": 5.311853,
+      "retransmissions": 0,
+      "rtt_ms": 23.934
+    },
+    {
+      "link": "RTT 20 ms, 4 Mbit/s",
+      "method": "RUDP, window 8",
+      "goodput_kbps": 2740.0,
+      "min_kbps": 2733.1,
+      "max_kbps": 2760.0,
+      "seconds": 0.765385,
+      "retransmissions": 0,
+      "rtt_ms": 25.616
+    },
+    {
+      "link": "RTT 20 ms, 4 Mbit/s",
+      "method": "RUDP, window 64",
+      "goodput_kbps": 2935.5,
+      "min_kbps": 2666.5,
+      "max_kbps": 2948.8,
+      "seconds": 0.714405,
+      "retransmissions": 114,
+      "rtt_ms": 92.767
+    },
+    {
+      "link": "RTT 20 ms, 4 Mbit/s",
+      "method": "HTTP over TCP",
+      "goodput_kbps": 3752.4,
+      "min_kbps": 3716.4,
+      "max_kbps": 3804.1,
+      "seconds": 0.558876,
+      "retransmissions": 0,
+      "rtt_ms": null
+    }
+  ]
+}
