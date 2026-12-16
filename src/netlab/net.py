@@ -68,7 +68,7 @@ def tcp_listener(address: Address, backlog: int = 64) -> socket.socket:
 
 
 def _exclusive(sock: socket.socket) -> None:
-    if WINDOWS:
+    if sys.platform == "win32":  # written out, so that type checkers know it too
         sock.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
 
 
