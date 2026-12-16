@@ -299,6 +299,7 @@ class Sender:
             attempt=item.sends,
             cause=cause,
             in_flight=sum(not other.acked for other in self._flight.values()),
+            rto_ms=_ms(item.deadline - item.sent_at),
         )
         out.append(Packet(Type.DATA, self.session, wrap(index), item.payload))
 
@@ -332,7 +333,8 @@ class Sender:
         self._emit("failed", reason=reason.name, message=message)
 
     def _emit(self, kind: str, **data: Any) -> None:
-        self._trace.emit(self._source, "rudp", kind, session=self.session, **data)
+        raw = data.pop("raw", None)
+        self._trace.emit(self._source, "rudp", kind, raw, session=self.session, **data)
 
 
 @dataclass(slots=True)
@@ -425,6 +427,7 @@ class Receiver:
         self.stats.bytes += len(payload)
         self._emit(
             "deliver",
+            raw=payload,
             index=self._expected - self.first,
             size=len(payload),
             total=self.stats.bytes,
@@ -457,7 +460,8 @@ class Receiver:
         self._emit("failed", reason=reason.name, message=message)
 
     def _emit(self, kind: str, **data: Any) -> None:
-        self._trace.emit(self._source, "rudp", kind, session=self.session, **data)
+        raw = data.pop("raw", None)
+        self._trace.emit(self._source, "rudp", kind, raw, session=self.session, **data)
 
 
 def _ms(seconds: float) -> float:
