@@ -56,4 +56,4 @@ The sender keeps the chunks that are not acknowledged and the receiver those tha
 
 ## Repeatability
 
-The link draws its decisions from the seed and the identity of the packet: direction, type, index and copy. The same seed loses the same packets, however the threads run. Bursts, outages and full queues depend on order and time and repeat only approximately. With a window, the numbers on ACKs depend on timing, so the count of lost ACKs can differ by one or two.
+The link draws its decisions from the seed and the identity of the packet: direction, type, index and copy. The same seed loses the same packets, however the threads run. A busy computer can let a timer end early, which creates an extra copy with a fate of its own. Bursts, outages and full queues depend on order and time and repeat only approximately. With a window, the numbers on ACKs depend on timing, so the count of lost ACKs can differ by one or two.

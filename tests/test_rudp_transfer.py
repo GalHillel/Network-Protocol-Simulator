@@ -88,7 +88,7 @@ def test_chosen_losses_cause_exactly_the_expected_recovery(shared, inbox, trace)
     assert [d["index"] for d in kinds(trace, "duplicate")] == [6, 8]
 
 
-def test_the_same_seed_loses_the_same_packets(shared, tmp_path):
+def test_the_same_seed_gives_every_packet_the_same_fate(shared, tmp_path):
     put(shared, "file.bin", os.urandom(60_000))
     runs = []
     for run in range(2):
@@ -98,8 +98,19 @@ def test_the_same_seed_loses_the_same_packets(shared, tmp_path):
             link_to(server, PROFILES["lossy"], trace, seed=11) as link,
         ):
             fetch(link.address, "file.bin", tmp_path / str(run), config=FAST, session=1)
-        runs.append([(d["dir"], d["type"], d["index"], d["copy"]) for d in kinds(trace, "drop")])
-    assert runs[0] == runs[1] != []
+        fate = {}
+        for event in trace.events():
+            if event.source == "link" and event.kind in ("packet", "drop"):
+                d = event.data
+                fate[d["dir"], d["type"], d["index"], d["copy"]] = event.kind
+        runs.append(fate)
+    # A slow computer can time out early and send a copy that the other run did not
+    # need. So compare all packets that exist in both runs.
+    both = runs[0].keys() & runs[1].keys()
+    assert {key: runs[0][key] for key in both} == {key: runs[1][key] for key in both}
+    first_copies = {("down", "DATA", index, 1) for index in range(50)}
+    assert first_copies <= both
+    assert any(runs[0][key] == "drop" for key in first_copies)
 
 
 def test_dead_link_ends_in_a_clear_failure_and_no_file(shared, inbox, trace):
