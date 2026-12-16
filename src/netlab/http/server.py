@@ -8,6 +8,7 @@ import logging
 import mimetypes
 import socket
 import threading
+from collections.abc import Callable
 from email.utils import formatdate
 from http import HTTPStatus
 from pathlib import Path
@@ -64,21 +65,31 @@ class HTTPServer(Service):
             return
         sock.setblocking(True)
         with self._guard:
-            if len(self._connections) >= self._max_connections:
-                self._refuse(sock)
+            count = len(self._connections)
+            if count >= 2 * self._max_connections:
+                sock.close()  # not even time to say no
                 return
-            thread = threading.Thread(target=self._serve, args=(sock,), daemon=True)
+            work = self._serve if count < self._max_connections else self._refuse
+            thread = threading.Thread(target=self._connection, args=(sock, work), daemon=True)
             self._connections[sock] = thread
             # Started under the lock, so that stop() never joins a thread too early.
             thread.start()
 
-    def _refuse(self, sock: socket.socket) -> None:
-        with sock:
-            try:
-                sock.settimeout(0.2)
-                sock.sendall(_response(503, close=True))
-            except OSError:
-                pass
+    def _connection(self, sock: socket.socket, work: Callable[[Channel], None]) -> None:
+        try:
+            with sock:
+                work(Channel(sock, self._stopping.is_set))
+        except OSError:  # the client left, was too slow, or the server is stopping
+            pass
+        except Exception:
+            log.exception("a connection failed")
+        finally:
+            with self._guard:
+                self._connections.pop(sock, None)
+
+    def _refuse(self, channel: Channel) -> None:
+        channel.send(_response(503, close=True), 1)
+        channel.finish()
 
     def _close(self) -> None:
         with self._guard:
@@ -88,20 +99,11 @@ class HTTPServer(Service):
 
     # -- one connection ------------------------------------------------------
 
-    def _serve(self, sock: socket.socket) -> None:
-        try:
-            with sock:
-                channel = Channel(sock, self._stopping.is_set)
-                stream = Stream(channel)
-                while self._exchange(channel, stream):
-                    pass
-        except OSError:  # the client left, was too slow, or the server is stopping
+    def _serve(self, channel: Channel) -> None:
+        stream = Stream(channel)
+        while self._exchange(channel, stream):
             pass
-        except Exception:
-            log.exception("a connection failed")
-        finally:
-            with self._guard:
-                self._connections.pop(sock, None)
+        channel.finish()
 
     def _exchange(self, channel: Channel, stream: Stream) -> bool:
         """Answer one request. True if the connection stays open."""

@@ -195,7 +195,7 @@ class Lab:
             path = self.shared / check_name(name)
         except NameRefused as error:
             raise Problem(400, str(error)) from None
-        if name == PICTURE:
+        if name.casefold() == PICTURE:  # one file on Windows and macOS
             raise Problem(409, "This name belongs to the sample picture")
         path.write_bytes(data)
 

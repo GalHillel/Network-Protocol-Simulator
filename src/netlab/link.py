@@ -12,7 +12,7 @@ import queue
 import socket
 import threading
 import time
-from collections import Counter
+from collections import Counter, OrderedDict
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
@@ -72,12 +72,16 @@ class UDPLink(Service):
         self._heap: list[_Delivery] = []
         self._order = itertools.count()
         self._ids = itertools.count()
-        self._clients: dict[Address, socket.socket] = {}
+        self._clients: OrderedDict[Address, socket.socket] = OrderedDict()
 
     def _open(self) -> None:
         self._front = udp_socket(self._requested)
         self.address = self._front.getsockname()
         self._watch(self._front, self._from_client)
+
+    def set_profile(self, profile: Profile) -> None:
+        """Change the state of the link. Packets on their way keep their fate."""
+        self._impairment = Impairment(profile, self._impairment.seed)
 
     def _close(self) -> None:
         self._heap.clear()
@@ -90,9 +94,11 @@ class UDPLink(Service):
                 return
             data, address = item
             back = self._clients.get(address)
-            if back is None:
-                if len(self._clients) >= _MAX_CLIENTS:
-                    continue
+            if back is not None:
+                self._clients.move_to_end(address)
+            else:
+                if len(self._clients) >= _MAX_CLIENTS:  # forget the one silent for longest
+                    self._unwatch(self._clients.popitem(last=False)[1])
                 # One socket per client, as in NAT, so answers find their way back.
                 back = udp_socket()
                 back.connect(self._server)
@@ -139,6 +145,8 @@ class UDPLink(Service):
     def _tick(self, now: float) -> float | None:
         while self._heap and self._heap[0].due <= now:
             item = heapq.heappop(self._heap)
+            if item.sock.fileno() == -1:  # its client was forgotten meanwhile
+                continue
             sent = send(item.sock, item.data, item.address)
             self.trace.emit(
                 "link",

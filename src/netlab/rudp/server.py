@@ -120,7 +120,7 @@ class RUDPServer(Service):
         if session is None:
             return
         now = self.clock()
-        if not session.confirmed:
+        if not session.confirmed and packet.type is not Type.RESET:
             if packet.type is not Type.ACK or packet.seq != session.accept.seq:
                 return
             session.confirmed = True
@@ -192,7 +192,7 @@ class RUDPServer(Service):
         deadlines: list[float] = []
         for key, session in list(self._sessions.items()):
             sender = session.sender
-            if not session.confirmed:
+            if not session.confirmed and sender.state is State.ACTIVE:
                 self._offer(session, now)
                 deadline: float | None = session.accept_deadline
             else:

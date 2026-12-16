@@ -446,11 +446,9 @@ class Receiver:
                 self._emit("verified", sha256=self.sha256, size=self.size)
             else:
                 self._fail(Reason.PROTOCOL, "the file does not match the sender's hash")
-                self._emit("send_finack", ok=False)
                 return [Packet(Type.FINACK, self.session, packet.seq, b"\x01")]
         if self.state is not State.DONE:
             return []
-        self._emit("send_finack", ok=True)
         return [Packet(Type.FINACK, self.session, packet.seq, b"\x00")]
 
     def _fail(self, reason: Reason, message: str) -> None:

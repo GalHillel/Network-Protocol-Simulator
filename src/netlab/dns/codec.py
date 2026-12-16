@@ -12,7 +12,7 @@ from enum import IntEnum
 
 MAX_UDP = 512  # without EDNS
 _HEADER = struct.Struct("!HHHHHH")
-_IN = 1
+CLASS_IN = 1
 _MAX_JUMPS = 32
 
 
@@ -56,9 +56,10 @@ class SOA:
 class Question:
     name: str
     type: int
+    cls: int = CLASS_IN
 
     def key(self) -> tuple[str, int]:
-        return self.name.lower(), self.type
+        return normal(self.name), self.type
 
 
 @dataclass(frozen=True, slots=True)
@@ -125,7 +126,7 @@ class Message:
         writer.out += _HEADER.pack(self.id, flags, len(self.questions), *map(len, sections))
         for question in self.questions:
             writer.name(question.name)
-            writer.out += struct.pack("!HH", question.type, _IN)
+            writer.out += struct.pack("!HH", question.type, question.cls)
         for section in sections:
             for record in section:
                 writer.record(record)
@@ -187,7 +188,7 @@ class _Writer:
 
     def record(self, record: Record) -> None:
         self.name(record.name)
-        self.out += struct.pack("!HHI", record.type, _IN, record.ttl)
+        self.out += struct.pack("!HHI", record.type, CLASS_IN, record.ttl)
         at = len(self.out)
         self.out += b"\0\0"
         self._data(record)
@@ -224,9 +225,9 @@ def _decode(data: bytes) -> Message:
     questions: list[Question] = []
     for _ in range(counts[0]):
         name, position = _read_name(data, position)
-        kind, _class = struct.unpack_from("!HH", data, position)
+        kind, cls = struct.unpack_from("!HH", data, position)
         position += 4
-        questions.append(Question(name, kind))
+        questions.append(Question(name, kind, cls))
     sections: list[tuple[Record, ...]] = []
     for count in counts[1:]:
         records: list[Record] = []
@@ -277,6 +278,8 @@ def _read_name(data: bytes, position: int) -> tuple[str, int]:
             label = data[position + 1 : position + 1 + length]
             if len(label) != length:
                 raise DNSFormatError("a name is cut short")
+            if b"." in label:  # legal on the wire, but our names are dotted text
+                raise DNSFormatError("a label with a dot in it is not supported")
             labels.append(label.decode("ascii"))
             position += 1 + length
 

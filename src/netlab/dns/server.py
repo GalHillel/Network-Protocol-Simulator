@@ -21,6 +21,7 @@ from ..net import Address, receive, send, udp_socket
 from ..service import Service
 from ..trace import NULL_TRACE, Trace
 from .codec import (
+    CLASS_IN,
     MAX_UDP,
     SOA,
     DNSFormatError,
@@ -90,7 +91,12 @@ class Zone:
                     break
                 answers += alias
                 name = normal(str(alias[0].data))
-            exists = name in self._records or name == self.origin
+            if name == self.origin and question.type == RType.SOA:
+                answers.append(self.soa)
+            # A name also exists if there is only something below it (RFC 8020).
+            exists = name == self.origin or any(
+                known == name or known.endswith(f".{name}") for known in self._records
+            )
         rcode = RCode.NOERROR if exists or not self.contains(name) else RCode.NXDOMAIN
         final = any(record.type == question.type for record in answers)
         return query.reply(
@@ -128,10 +134,13 @@ class _UDPServer(Service):
                 continue
             if query.response:  # answering an answer could start an endless exchange
                 continue
-            if query.opcode != 0:
+            if len(query.questions) != 1:
+                # Without the questions: thousands of them would not fit in a datagram.
+                self._answer(replace(query, questions=()).reply(RCode.FORMERR), address)
+            elif query.opcode != 0:
                 self._answer(query.reply(RCode.NOTIMP), address)
-            elif len(query.questions) != 1:
-                self._answer(query.reply(RCode.FORMERR), address)
+            elif query.questions[0].cls != CLASS_IN:
+                self._answer(query.reply(RCode.REFUSED), address)
             else:
                 self._on_query(query, address)
 

@@ -82,7 +82,9 @@ Median speed of a 256 KiB file in Mbit/s, five runs, Windows 11, Python 3.13. `n
 | RTT 20 ms, 10% loss | 0.17 | 1.26 | 8.84 | not comparable |
 | RTT 20 ms, 4 Mbit/s | 0.39 | 2.74 | 2.94 | 3.75 |
 
-TCP is faster here, as it should be: it runs in the kernel and has decades of work in it. The lab's link cannot lose a TCP segment, so those cells are empty instead of unfair. [Performance](docs/performance.md) explains the numbers and has a separate test in which the Linux kernel drops packets of both.
+TCP is faster here, as it should be: it runs in the kernel and has decades of work in it. The lab's link cannot lose a TCP segment, so those cells are empty instead of unfair.
+
+In a separate test the Linux kernel drops packets of both. TCP wins up to 1% loss. At 10%, RUDP with a window of 64 reaches 9.6 Mbit/s and TCP 2.3, for a reason that is nothing to be proud of: TCP slows down to protect the network, and RUDP does not. [Performance](docs/performance.md) explains all of these numbers.
 
 ## The lab
 

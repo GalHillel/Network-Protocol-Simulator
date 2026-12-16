@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import threading
 import time
+from collections import deque
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from typing import Any
@@ -60,19 +61,27 @@ Listener = Callable[[Event], None]
 class Trace:
     """A bounded, ordered, thread-safe event log.
 
+    When it is full, a trace of one run keeps its beginning. A ``rolling`` one, for a
+    service that runs for hours, keeps the newest events.
+
     Listeners run while the lock is held, so they see events in order. They must
     not block or emit.
     """
 
     def __init__(
-        self, *, limit: int = MAX_EVENTS, clock: Callable[[], float] = time.perf_counter
+        self,
+        *,
+        limit: int = MAX_EVENTS,
+        rolling: bool = False,
+        clock: Callable[[], float] = time.perf_counter,
     ) -> None:
         self._clock = clock
         self._origin = clock()
         self.started_at = time.time()
         self._limit = limit
         self._lock = threading.Lock()
-        self._events: list[Event] = []
+        self._rolling = rolling
+        self._events: deque[Event] = deque(maxlen=limit)
         self._next_id = 0
         self._listeners: list[Listener] = []
         self.overflow = 0
@@ -92,7 +101,7 @@ class Trace:
         with self._lock:
             event = Event(self._next_id, self.now(), source, proto, kind, data, raw)
             self._next_id += 1
-            if len(self._events) < self._limit:
+            if self._rolling or len(self._events) < self._limit:
                 self._events.append(event)
             else:
                 self.overflow += 1
@@ -119,7 +128,7 @@ class Trace:
     def replay(cls, events: Iterable[Event]) -> Trace:
         """A finished trace, for example one read back from a file."""
         trace = cls()
-        trace._events = list(events)
+        trace._events = deque(events)
         trace._next_id = trace._events[-1].id + 1 if trace._events else 0
         return trace
 

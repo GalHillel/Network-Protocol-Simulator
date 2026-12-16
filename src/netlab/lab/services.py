@@ -41,7 +41,7 @@ class Services:
     """
 
     def __init__(self, shared: Path) -> None:
-        self.trace = Trace(limit=5_000)
+        self.trace = Trace(limit=5_000, rolling=True)
         self.zone = Zone("lab.test", LAB_ZONE, negative_ttl=15)
         self.pool = LeasePool("10.77.0.100", "10.77.0.109", lease_time=60)
         self.profile = PROFILES["perfect"]
@@ -74,7 +74,9 @@ class Services:
             if name not in self._make:
                 raise ValueError(f"there is no service called {name}")
             if name in self._running:
-                return
+                if self._running[name].running:
+                    return
+                self.stop(name)  # it ended because of an error: clean up and start again
             service = self._make[name]()
             # The forwarder already knows the port of the zone server.
             service.start(same_address=name == "dns-zone")
@@ -99,9 +101,8 @@ class Services:
     def set_profile(self, profile: Profile) -> None:
         with self._lock:
             self.profile = profile
-            for name in ("dns", "dhcp"):
-                if name in self._running:
-                    self._connect(name)
+            for link in self._links.values():
+                link.set_profile(profile)
 
     def _connect(self, name: str) -> None:
         if name not in ("dns", "dhcp"):
@@ -116,7 +117,7 @@ class Services:
     def _address(self, name: str) -> tuple[str, int]:
         with self._lock:
             link = self._links.get(name)
-            if link is None:
+            if link is None or not self._running[name].running:
                 raise ValueError(f"the {_TITLES[name]} is stopped")
             return link.address
 
@@ -157,8 +158,9 @@ class Services:
             else:
                 raise ValueError(f"unknown action {action}")
         except DHCPError as error:
-            with self._lock:
-                self._leases.pop(mac, None)
+            if error.refused:  # silence says nothing about a lease that we already have
+                with self._lock:
+                    self._leases.pop(mac, None)
             return {"ok": False, "error": str(error)}
         with self._lock:
             if lease is None:
@@ -180,7 +182,7 @@ class Services:
                 {
                     "name": name,
                     "title": _TITLES[name],
-                    "running": name in running,
+                    "running": name in running and running[name].running,
                     "port": running[name].address[1] if name in running else None,
                 }
                 for name in self._make

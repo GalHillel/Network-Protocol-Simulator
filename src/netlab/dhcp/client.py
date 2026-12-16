@@ -14,7 +14,11 @@ from .server import describe
 
 
 class DHCPError(Exception):
-    """No lease. The message says whether the server refused or was silent."""
+    """No lease, because the server refused or because it was silent."""
+
+    def __init__(self, message: str, *, refused: bool = False) -> None:
+        super().__init__(message)
+        self.refused = refused
 
 
 @dataclass(frozen=True, slots=True)
@@ -83,7 +87,7 @@ class _Exchange:
     def finish(self, answer: DHCPMessage) -> Lease:
         if answer.type is MessageType.NAK:
             self._trace.emit("client", "dhcp", "failed", why="refused")
-            raise DHCPError("the server refused the address")
+            raise DHCPError("the server refused the address", refused=True)
         lease = Lease(
             answer.yiaddr,
             answer.address(Option.SUBNET_MASK) or "",

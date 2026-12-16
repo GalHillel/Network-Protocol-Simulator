@@ -88,8 +88,7 @@ class _Client:
         )
         try:
             self._send(receiver.ack())  # confirms the session; the data starts now
-            self._receive(receiver, packet)
-            path = download.commit()
+            path = self._receive(receiver, packet, download)
         except BaseException as error:
             if receiver.state is not State.FAILED or not isinstance(error, TransferFailed):
                 self._reset(error)
@@ -113,12 +112,15 @@ class _Client:
             self._send(packet)
             deadline = time.perf_counter() + rto
             while (reply := self._next_packet(deadline)) is not None:
-                if reply.type is Type.RESET:
-                    reason, message = decode_reset(reply.payload)
-                    self._emit("failed", reason=reason.name, message=message)
-                    raise TransferFailed(reason, message)
-                if reply.type is Type.ACCEPT:
-                    return reply, self._check(Accept.decode(reply.payload))
+                try:
+                    if reply.type is Type.RESET:
+                        reason, message = decode_reset(reply.payload)
+                        self._emit("failed", reason=reason.name, message=message)
+                        raise TransferFailed(reason, message)
+                    if reply.type is Type.ACCEPT:
+                        return reply, self._check(Accept.decode(reply.payload))
+                except PacketError as error:
+                    self._reject(reply.encode(), str(error))
             self._emit("timeout", index=None, attempt=attempt, limit=config.max_retries)
             rto = min(rto * 2, config.max_rto)
         self._emit("failed", reason="GAVE_UP", message="the server does not answer")
@@ -126,13 +128,20 @@ class _Client:
 
     def _check(self, accept: Accept) -> Accept:
         config = self._config
+        problem: TransferFailed | None = None
         if not 1 <= accept.window <= config.window or not 1 <= accept.chunk <= config.chunk:
-            raise TransferFailed(Reason.PROTOCOL, "the server chose settings we did not offer")
-        if accept.size > config.max_file:
-            raise TransferFailed(Reason.TOO_LARGE, "the file is over the size limit")
+            problem = TransferFailed(
+                Reason.PROTOCOL, "the server chose settings that were not offered"
+            )
+        elif accept.size > config.max_file:
+            problem = TransferFailed(Reason.TOO_LARGE, "the file is over the size limit")
+        if problem is not None:
+            self._emit("failed", reason=problem.reason.name, message=str(problem))
+            self._reset(problem)  # or the server would offer the file until it gives up
+            raise problem
         return accept
 
-    def _receive(self, receiver: Receiver, accepted: Packet) -> None:
+    def _receive(self, receiver: Receiver, accepted: Packet, download: Download) -> Path:
         idle = self._config.idle_timeout
         deadline = time.perf_counter() + idle
         while receiver.state is State.ACTIVE:
@@ -145,11 +154,23 @@ class _Client:
             if packet.type is Type.ACCEPT and packet.seq == accepted.seq:
                 replies = [receiver.ack()]  # our confirmation was lost
             else:
-                replies = receiver.on_packet(packet)
+                replies = self._give(receiver, packet)
+            # The file gets its name before the server hears that all is well. If that
+            # fails, the server must not count this transfer as a success.
+            path = download.commit() if receiver.state is State.DONE else None
             for reply in replies:
                 self._send(reply)
-        if receiver.error is not None:
-            raise receiver.error
+            if path is not None:
+                return path
+        assert receiver.error is not None
+        raise receiver.error
+
+    def _give(self, receiver: Receiver, packet: Packet) -> list[Packet]:
+        try:
+            return receiver.on_packet(packet)
+        except PacketError as error:  # a correct header around nonsense
+            self._reject(packet.encode(), str(error))
+            return []
 
     def _linger(self, receiver: Receiver) -> None:
         """Answer a repeated FIN, because our FINACK may have been lost.
@@ -161,7 +182,7 @@ class _Client:
         until = time.perf_counter() + self._config.linger
         try:
             while (packet := self._next_packet(until)) is not None:
-                for reply in receiver.on_packet(packet):
+                for reply in self._give(receiver, packet):
                     self._send(reply)
         except TransferFailed:  # cancelled while lingering: the file is complete
             pass
@@ -186,9 +207,14 @@ class _Client:
                 why = "it belongs to another session"
             except PacketError as error:
                 why = str(error)
-            self._trace.emit("client", "rudp", "rejected", raw=item[0], why=why)
+            self._reject(item[0], why)
+
+    def _reject(self, data: bytes, why: str) -> None:
+        self._trace.emit("client", "rudp", "rejected", raw=data, why=why)
 
     def _send(self, packet: Packet) -> None:
+        if packet.type is Type.FINACK:
+            self._emit("send_finack", ok=packet.payload == b"\x00")
         send(self._sock, packet.encode())
 
     def _reset(self, error: BaseException) -> None:

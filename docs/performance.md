@@ -35,9 +35,20 @@ Not completely, and in TCP's favour:
 
 Both are measured from the first action on the network to the verified file on the disk.
 
-[`tools/netem_benchmark.py`](../tools/netem_benchmark.py) removes the first two. It creates a private network namespace on Linux, and the kernel's `netem` delays and drops packets of both protocols. It needs root, so a [workflow](../.github/workflows/netem.yml) runs it on GitHub's computers.
+## The same loss for both
 
-NETEM_RESULTS
+[`tools/netem_benchmark.py`](../tools/netem_benchmark.py) removes the first two problems. It creates a private network namespace on Linux, and the kernel's `netem` delays and drops packets of both protocols. It needs root, so a [workflow](../.github/workflows/netem.yml) runs it on GitHub's computers.
+
+Median of five runs with 512 KiB and a round trip of 20 ms, Linux 7.0, TCP CUBIC, Mbit/s, with the lowest and highest run:
+
+| Loss, both directions | RUDP, window 1 | RUDP, window 64 | HTTP over TCP |
+| :--- | ---: | ---: | ---: |
+| None | 0.47 (0.47 to 0.47) | 21.94 (21.76 to 22.17) | 29.62 (20.77 to 29.71) |
+| 1% | 0.43 (0.37 to 0.44) | 18.00 (15.38 to 19.89) | 29.64 (7.44 to 29.68) |
+| 5% | 0.29 (0.24 to 0.31) | 12.49 (5.16 to 15.41) | 4.40 (1.60 to 26.00) |
+| 10% | 0.18 (0.14 to 0.19) | 9.61 (5.01 to 12.58) | 2.30 (1.39 to 3.04) |
+
+TCP wins on a good link. From 5% loss, RUDP with a window of 64 is faster, and **this is not a point in its favour**. CUBIC reads a loss as a sign that the network is full and slows down. RUDP sends the missing packet again and keeps its full window. Here the losses are random, so slowing down does not help. On a link that really is full, RUDP's behaviour would fill it further and push everyone else aside. The wide ranges also show how much one unlucky loss changes a short transfer.
 
 ## Memory
 

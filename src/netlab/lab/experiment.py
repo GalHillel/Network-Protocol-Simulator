@@ -106,7 +106,8 @@ class Run:
     def from_json(cls, text: str) -> Run:
         """Read a saved run. The numbers are computed again from its events."""
         try:
-            item = json.loads(text)
+            item = json.loads(text, parse_constant=_not_a_number)
+            json.dumps(item, ensure_ascii=False).encode("utf-8")  # no broken characters
             if item["format"] != FORMAT:
                 raise ValueError(f"unknown format {item['format']!r}")
             plan = Plan.from_dict(item["plan"])
@@ -125,6 +126,10 @@ class Run:
             )
         except (KeyError, TypeError, AttributeError, json.JSONDecodeError) as error:
             raise ValueError(f"this is not a saved run: {error}") from None
+
+
+def _not_a_number(name: str) -> None:
+    raise ValueError(f"{name} is not allowed in a saved run")
 
 
 def perform(run: Run, shared: Path, *, cancel: threading.Event | None = None) -> Run:

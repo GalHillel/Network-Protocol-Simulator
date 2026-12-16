@@ -45,7 +45,8 @@ def resolve(
                     if (
                         answer.id == query.id
                         and answer.response
-                        and answer.questions == query.questions
+                        and [q.key() for q in answer.questions]
+                        == [q.key() for q in query.questions]
                     ):
                         trace.emit(
                             "client",

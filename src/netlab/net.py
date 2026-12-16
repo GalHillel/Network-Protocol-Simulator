@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import errno
 import ipaddress
 import selectors
 import socket
@@ -95,6 +96,10 @@ def send(sock: socket.socket, data: bytes, address: Address | None = None) -> bo
         return True
     except (BlockingIOError, InterruptedError, ConnectionError):
         return False
+    except OSError as error:
+        if error.errno == errno.EMSGSIZE or getattr(error, "winerror", 0) == 10040:
+            return False  # larger than a datagram can be
+        raise
 
 
 class Stopped(ConnectionError):
@@ -137,6 +142,21 @@ class Channel:
                 view = view[self.sock.send(view) :]
             except TimeoutError:
                 continue
+
+    def finish(self) -> None:
+        """Say that we are done, then read a little of what the peer still sends.
+
+        Closing a socket with unread data makes TCP reset the connection, and the
+        peer may then lose an answer that it has not read yet.
+        """
+        try:
+            self.sock.shutdown(socket.SHUT_WR)
+            deadline = time.monotonic() + 0.5
+            for _ in range(64):
+                if not self.recv(16 * 1024, deadline - time.monotonic()):
+                    return
+        except OSError:
+            pass
 
     def _check(self, deadline: float | None) -> None:
         if self._stopping():
