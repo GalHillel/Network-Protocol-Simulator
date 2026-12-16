@@ -180,6 +180,7 @@ main { min-height: 0; }
 .tabs button { border: 0; background: none; padding: 0.25rem 0.75rem; border-radius: 6px; color: var(--soft); font-weight: 550; }
 .tabs [aria-selected="true"] { background: var(--raise); color: var(--ink); }
 
+.wire { container-type: size; }
 .wire, .log { position: relative; min-height: 0; border-radius: 10px; background: var(--paper); overflow: hidden; }
 .wire canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: crosshair; }
 .wire canvas:focus-visible { outline-offset: -3px; }
@@ -378,6 +379,10 @@ dialog::backdrop { background: var(--shade); }
 #packet-note { margin-top: 0.625rem; }
 .toast { position: fixed; left: 50%; bottom: 1.5rem; transform: translateX(-50%); z-index: 20; padding: 0.625rem 1.125rem; border-radius: 9px; background: var(--ink); color: var(--night); font-weight: 550; box-shadow: 0 6px 24px var(--shade); animation: rise-toast 0.2s; max-width: 90vw; }
 @keyframes rise-toast { from { opacity: 0; transform: translate(-50%, 10px); } }
+
+@container (max-width: 660px) {
+  .key { left: 0.25rem; transform: none; gap: 0.625rem; padding-inline: 0.5rem; }
+}
 
 /* -- smaller windows ---------------------------------------------------------- */
 

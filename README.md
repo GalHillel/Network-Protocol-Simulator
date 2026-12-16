@@ -1,51 +1,130 @@
 # Network Protocol Simulator
 
-A Python networking lab for examining DNS, DHCP, HTTP over TCP, and reliable file transfer built on UDP. Each service runs independently behind a shared server lifecycle. The repository is a learning and testing environment, not a drop-in replacement for a production network stack.
+[![CI](https://github.com/GalHillel/Network-Protocol-Simulator/actions/workflows/ci.yml/badge.svg)](https://github.com/GalHillel/Network-Protocol-Simulator/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-## A headless demo on loopback
+UDP may lose a packet, deliver it twice or deliver it late. This project builds a reliable file transfer on top of it, breaks the network on purpose, and shows what each packet does about it.
+
+![A real transfer, shown at one fifth of its speed. The link loses packets 12 and 66, a timer runs out, and they are sent again.](docs/images/demo.gif)
+
+Every line above is a datagram that crossed a real socket. The picture on the right is drawn from the bytes that arrived.
+
+## Try it
+
+You need Python 3.10 or newer. Nothing else is installed.
 
 ```bash
-python -m pip install -r requirements.txt
-python examples/run_rudp_demo.py
+git clone https://github.com/GalHillel/Network-Protocol-Simulator
+cd Network-Protocol-Simulator
+python -m pip install .
+netlab
 ```
 
-Follow a frame through send → ACK (or timeout and retransmission), then connect the behavior to the [RUDP design notes](docs/rudp-design.md) and [RUDP tests](tests/test_rudp.py). The demo uses loopback; the DHCP and DNS tools are separate lab services. Use an isolated environment rather than starting them on a shared network.
+`netlab` opens the lab in your browser. **Interview demo** plays five experiments in about a minute. For the same experiments in a terminal:
 
-## What to inspect
+```console
+$ netlab demo
+...
+experiment                    method                       result       s  kbit/s  lost  timeouts  resent  dup  RTT ms
+----------------------------  ---------------------------  --------  ----  ------  ----  --------  ------  ---  ------
+A calm link                   Stop-and-Wait                verified  1.62     532     0         0       0    0    17.3
+Chosen losses                 Stop-and-Wait                verified  2.13     405     4         4       4    2    17.4
+Random losses, one at a time  Stop-and-Wait                verified  6.56     132    23        23      23    5    35.2
+Random losses, 16 at a time   Selective Repeat, window 16  verified  0.65   1,337    23         2      18    0    37.5
+The link dies                 Stop-and-Wait                failed       -       -     7         5       4    0    17.5
+```
 
-| Component | What it demonstrates |
+Everything runs on loopback, without administrator rights and without the internet.
+
+## What is inside
+
+| Part | What it does |
 | --- | --- |
-| [Reliable UDP](rudp/) | Acknowledgments, sequence tracking, and retransmission with exponential backoff. |
-| [DNS](dns_srv/) and [DHCP](dhcp/) | Name resolution and caching; address allocation and lease handling. |
-| [HTTP over TCP](http_srv/) | A comparison point for file-transfer behavior. |
-| [Shared server code](core/) and [tests](tests/) | Lifecycle, concurrency, and checks for protocol behavior. |
+| [RUDP](src/netlab/rudp) | A transport over UDP with its own wire format: Stop-and-Wait and Selective Repeat, timeouts from measured round trips, fast retransmit, sessions, CRC-32 for packets and SHA-256 for files. |
+| [The link](src/netlab/impairment.py) | Loses, delays, duplicates and reorders packets, limits bandwidth and goes down. A seed decides which packets are lost, so a run can be repeated. |
+| [HTTP/1.1](src/netlab/http) | A file server and client on TCP sockets, for comparison. |
+| [DNS](src/netlab/dns) | A caching forwarder and a small zone to ask, with TTLs, negative answers and a codec written here. |
+| [DHCP](src/netlab/dhcp) | Discover, offer, request and acknowledge, with leases that expire. |
+| [The lab](src/netlab/web) | A local page that replays the recorded events. |
 
 ```mermaid
 flowchart LR
-  Demo[Dashboard or CLI demo] --> S[Shared server lifecycle]
-  S --> DNS[DNS]
-  S --> DHCP[DHCP]
-  S --> TCP[HTTP over TCP]
-  S --> UDP[Reliable UDP]
+  C[Client] <-->|real datagrams| L[Link<br/>loss, delay, reordering]
+  L <-->|real datagrams| S[Server]
+  C -.-> T[(Trace)]
+  L -.-> T
+  S -.-> T
+  T --> M[Metrics]
+  T --> U[Visual lab]
+  T --> W[Wireshark, CSV, JSON]
 ```
 
-## Run locally
+The link stands between the two with its own sockets. The client and the server do not know that it is there, so the protocol under test is the same code with and without faults. All numbers, charts and animations are computed from the trace.
+
+## The reliable transport
+
+The reliability logic has no sockets, threads or clock. It receives packets and the time, and returns the packets to send. That is why the tests can push it through 240 random networks, with up to 40% loss and heavy reordering, in seconds and with the same result each time.
+
+Stop-and-Wait is this engine with a window of 1. With a larger window it becomes Selective Repeat: each packet has its own timer, and the receiver keeps what arrives early. On the same bad link, with the same seed, a window of 16 is about ten times faster in the table above.
+
+[How RUDP works](docs/rudp.md) has the packet format, the state machines and the decisions behind them.
+
+## Measurements
+
+Median speed of a 256 KiB file in Mbit/s, five runs, Windows 11, Python 3.13. `netlab bench` measures your computer.
+
+| Link | RUDP, window 1 | RUDP, window 8 | RUDP, window 64 | HTTP over TCP |
+| :--- | ---: | ---: | ---: | ---: |
+| No delay | 29.39 | 41.94 | 52.98 | 97.00 |
+| RTT 20 ms | 0.44 | 3.06 | 14.66 | 59.69 |
+| RTT 100 ms | 0.09 | 0.68 | 3.34 | 17.31 |
+| RTT 20 ms, 2% loss | 0.36 | 2.58 | 11.03 | not comparable |
+| RTT 20 ms, 10% loss | 0.17 | 1.26 | 8.84 | not comparable |
+| RTT 20 ms, 4 Mbit/s | 0.39 | 2.74 | 2.94 | 3.75 |
+
+TCP is faster here, as it should be: it runs in the kernel and has decades of work in it. The lab's link cannot lose a TCP segment, so those cells are empty instead of unfair. [Performance](docs/performance.md) explains the numbers and has a separate test in which the Linux kernel drops packets of both.
+
+## The lab
+
+| | |
+| --- | --- |
+| ![A window of 16 on a lossy link](docs/images/lab.png) | ![The fields and bytes of one packet](docs/images/packet.png) |
+| Pause, step and slow down a run. The sliders change the link. | Click a packet to see its real bytes. |
+| ![DNS cache and DHCP leases](docs/images/services.png) | ![The same file with four methods](docs/images/compare.png) |
+| Ask DNS twice, then stop the zone server and ask again. | Compare methods on one link. |
+
+## Commands
 
 ```bash
-python -m pip install -r requirements.txt
-python network_simulator.py
+netlab run --profile unstable --window 32 --packets   # one experiment, packet by packet
+netlab run --profile lossy --seed 7 --save run.json   # keep it and open it in the lab later
+netlab export run.json run.pcapng                     # read it with Wireshark
+netlab serve ./folder                                 # share a folder over RUDP and HTTP
+netlab get rudp://127.0.0.1:7878/report.pdf           # fetch from another terminal
+netlab bench                                          # measure this computer
 ```
 
-The GUI requires Tkinter. Use an isolated test environment for network experiments, especially DHCP. The headless demos are in [examples/](examples/); start with [the RUDP demo](examples/run_rudp_demo.py) or [the DNS demo](examples/run_dns_demo.py). If a test or demo relies on a configured port or upstream resolver, consult the relevant protocol notes first.
+`netlab COMMAND --help` explains the options. [Wireshark](docs/wireshark.md) covers live captures, the export and the included dissector.
+
+## Limits
+
+This is a lab for learning and testing, not a network stack for production.
+
+- RUDP has no encryption, no authentication and no congestion control. Its window is fixed. Do not use it on a shared network.
+- All services accept only loopback addresses.
+- DNS is a forwarder for one built-in zone. It does not walk from the root servers, and it has no TCP fallback, EDNS or DNSSEC.
+- DHCP sends its answers directly and not by broadcast, and it never configures a network interface.
+- HTTP supports GET and HEAD.
+
+## Development
 
 ```bash
-python -m pytest -v
+python -m pip install -e ".[dev]"
+python -m pytest
 ```
 
-The tests characterize behavior in specific scenarios. Retransmission helps tolerate packet loss; it does not guarantee delivery under all network conditions.
+The tests run on Linux, Windows and macOS. They include real transfers through every kind of fault, damaged and hostile input, a browser test of the lab, and checks against tools that were not written here: dnspython, Python's `http.client` and tshark.
 
-## Design notes
+[Architecture](docs/architecture.md) · [RUDP](docs/rudp.md) · [HTTP, DNS and DHCP](docs/protocols.md) · [Performance](docs/performance.md) · [Wireshark](docs/wireshark.md) · [Changelog](CHANGELOG.md)
 
-[Architecture](docs/architecture.md) · [Protocol specs](docs/protocols.md) · [RUDP design](docs/rudp-design.md) · [Traffic analysis](docs/wireshark-analysis.md)
-
-Built by Gal Hillel as a systems and networking project. [MIT License](LICENSE).
+Built by Gal Hillel. It began as a university project in computer networks and was rebuilt for version 1.0. [MIT License](LICENSE). The lab uses the [Archivo](src/netlab/web/static/fonts/LICENSE-archivo.txt) typeface under the SIL Open Font License.
