@@ -38,8 +38,6 @@ def summarize(events: Iterable[Event], plan: Plan) -> dict[str, Any]:
                 count["copied_by_link"] += 1
             if data.get("held_back"):
                 count["held_back_by_link"] += 1
-        elif event.source == "link" and kind == "relay":
-            wire += data["size"]
         elif event.source == "link":
             continue  # "deliver" here means a datagram, not a piece of the file
         elif kind == "send_data":

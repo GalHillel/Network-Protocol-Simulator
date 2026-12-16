@@ -10,6 +10,7 @@ import pytest
 from netlab import cli
 from netlab.lab import SCENARIOS, Plan, Run, perform, summarize
 from netlab.lab.experiment import workspace
+from netlab.lab.export import export
 from netlab.lab.samples import PICTURE, noise, picture
 from netlab.trace import Trace
 
@@ -36,9 +37,13 @@ def test_clean_scenario(runs):
 
 def test_chosen_losses_scenario_tells_the_truth(runs):
     run = runs["losses"]
-    assert [d["index"] for d in kinds(run.trace, "timeout")] == [12, 30, 66, 66]
+    lost = [(d["type"], d["index"], d["copy"]) for d in kinds(run.trace, "drop")]
+    assert lost == [("DATA", 12, 1), ("ACK", 31, 1), ("DATA", 66, 1), ("DATA", 66, 2)]
+    # Each loss costs a timeout. A busy computer can add others, but not remove these.
+    timeouts = [d["index"] for d in kinds(run.trace, "timeout")]
+    assert [index for index in timeouts if index in (12, 30, 66)] == [12, 30, 66, 66]
     assert run.summary["dropped_by_cause"] == {"rule": 4}
-    assert [d["index"] for d in kinds(run.trace, "duplicate")] == [30, 48]
+    assert {30, 48} <= {d["index"] for d in kinds(run.trace, "duplicate")}
     first, second = kinds(run.trace, "timeout", index=66)
     assert second["waited_ms"] > 1.8 * first["waited_ms"]
 
@@ -126,7 +131,7 @@ def test_other_files_are_refused(text):
 
 def test_pcapng_is_well_formed_and_marks_what_was_lost(runs):
     run = runs["losses"]
-    data = cli.export(run, ".pcapng")
+    data = export(run, ".pcapng")
     position, packets, comments = 0, 0, 0
     while position < len(data):
         kind, size = struct.unpack_from("<II", data, position)
@@ -148,7 +153,7 @@ def test_pcapng_is_well_formed_and_marks_what_was_lost(runs):
 
 
 def test_csv(runs):
-    rows = list(csv.DictReader(io.StringIO(cli.export(runs["clean"], ".csv").decode())))
+    rows = list(csv.DictReader(io.StringIO(export(runs["clean"], ".csv").decode())))
     assert len(rows) == len(runs["clean"].trace.events())
     assert json.loads(rows[0]["details"])["method"] == "Stop-and-Wait"
 

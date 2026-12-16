@@ -1,0 +1,213 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Network Protocol Simulator</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="preload" href="fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+<script src="theme.js"></script>
+<script type="module" src="main.js"></script>
+</head>
+<body>
+<svg width="0" height="0" aria-hidden="true" class="sprite">
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4.5v15l12-7.5z" fill="currentColor"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24"><path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z" fill="currentColor"/></symbol>
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="M18 5v14L8.5 12zM6 5h2v14H6z" fill="currentColor"/></symbol>
+  <symbol id="i-next" viewBox="0 0 24 24"><path d="M6 5v14l9.5-7zM16 5h2v14h-2z" fill="currentColor"/></symbol>
+  <symbol id="i-start" viewBox="0 0 24 24"><path d="M5 12a7 7 0 1 1 2.3 5.200M5 12V7m0 5h5" class="line"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 6v12M6 12h12" class="line"/></symbol>
+  <symbol id="i-minus" viewBox="0 0 24 24"><path d="M6 12h12" class="line"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="m7 7 10 10M17 7 7 17" class="line"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4" class="line"/><path d="M12 3v2m0 14v2M3 12h2m14 0h2M5.6 5.6 7 7m10 10 1.4 1.400M5.6 18.4 7 17M17 7l1.4-1.4" class="line"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M19 14.500A7.5 7.5 0 0 1 9.5 5a7.5 7.5 0 1 0 9.5 9.500z" class="line"/></symbol>
+  <symbol id="i-ok" viewBox="0 0 24 24"><path d="m5.5 12.5 4.2 4.200L18.5 8" class="line"/></symbol>
+  <symbol id="i-bad" viewBox="0 0 24 24"><path d="M12 6.500v7m0 3v.6" class="line"/><circle cx="12" cy="12" r="9" class="line"/></symbol>
+  <symbol id="i-save" viewBox="0 0 24 24"><path d="M6 4h10l3 3v13H5V4zM8.5 4v5h6V4M8.5 20v-6h7v6" class="line"/></symbol>
+  <symbol id="i-out" viewBox="0 0 24 24"><path d="M12 4v11m0 0 4-4m-4 4-4-4M5 19h14" class="line"/></symbol>
+  <symbol id="i-bin" viewBox="0 0 24 24"><path d="M5 7h14M10 7V5h4v2m-7 0 .8 12h8.400L17 7" class="line"/></symbol>
+</svg>
+
+<header class="bar">
+  <a class="brand" href="#lab" aria-label="Network Protocol Simulator">
+    <svg viewBox="0 0 28 28" aria-hidden="true"><path d="M5 3v22M23 3v22" class="rail"/><path d="M5 7l18 5" class="d"/><path d="M23 13 5 18" class="a"/><path d="M5 20l9 2.5" class="l"/></svg>
+    <span>Network Protocol Simulator</span>
+  </a>
+  <nav aria-label="Views">
+    <a href="#lab">Lab</a><a href="#runs">Runs</a><a href="#services">Services</a>
+  </nav>
+  <div class="bar-end">
+    <span id="connection" class="offline" hidden>The lab is not running. Start it again with <code>netlab</code>.</span>
+    <button id="demo-start" class="button strong" type="button" aria-label="Interview demo"><svg><use href="#i-play"/></svg><span>Interview demo</span></button>
+    <button id="theme" class="icon" type="button" aria-label="Switch between light and dark"><svg><use href="#i-sun"/></svg></button>
+  </div>
+</header>
+
+<main>
+  <section id="view-lab" class="lab" aria-label="Lab">
+    <form id="setup" class="setup" autocomplete="off">
+      <fieldset class="methods">
+        <legend>Method</legend>
+        <label><input type="radio" name="method" value="1" checked><span><b>Stop-and-Wait</b>One packet, then wait for its receipt</span></label>
+        <label><input type="radio" name="method" value="n"><span><b>Selective Repeat</b>A window of packets at once</span></label>
+        <label class="slider inset" id="window-row"><span>Window</span><input type="range" name="window" min="2" max="64" value="16"><output></output></label>
+        <label><input type="radio" name="method" value="http"><span><b>HTTP over TCP</b>The operating system's transport</span></label>
+      </fieldset>
+      <fieldset>
+        <legend>Link</legend>
+        <select name="preset" aria-label="Link profile"></select>
+        <div class="sliders">
+          <label class="slider"><span>Packets lost</span><input type="range" name="loss" min="0" max="50" step="1"><output></output></label>
+          <label class="slider"><span>Receipts lost</span><input type="range" name="ack_loss" min="0" max="50" step="1"><output></output></label>
+          <label class="slider"><span>Delay, one way</span><input type="range" name="latency_ms" min="0" max="200" step="1"><output></output></label>
+          <label class="slider"><span>Delay varies by</span><input type="range" name="jitter_ms" min="0" max="100" step="1"><output></output></label>
+          <label class="slider"><span>Sent twice</span><input type="range" name="duplicate" min="0" max="50" step="1"><output></output></label>
+          <label class="slider"><span>Overtaken</span><input type="range" name="reorder" min="0" max="50" step="1"><output></output></label>
+          <label class="slider"><span>Bandwidth</span><input type="range" name="bandwidth" min="0" max="8" step="1"><output></output></label>
+        </div>
+        <p id="link-note" class="note" hidden></p>
+      </fieldset>
+      <fieldset>
+        <legend>File</legend>
+        <div class="file-row">
+          <select name="file" aria-label="File to send"></select>
+          <label class="button small">Add a file<input type="file" id="upload" class="hidden-input"></label>
+        </div>
+        <div class="pair">
+          <label>Piece size<input type="number" name="chunk" min="100" max="1400" value="1200"></label>
+          <label>Seed<input type="number" name="seed" min="0" max="999999" value="1"></label>
+        </div>
+      </fieldset>
+      <div class="go">
+        <button id="run" class="button strong wide" type="submit"><span>Run the experiment</span></button>
+      </div>
+    </form>
+
+    <div class="center">
+      <div class="run-head">
+        <div><h1 id="run-title">Send a file across a bad network</h1><p id="run-sub">Choose a method and a link, then run the experiment.</p></div>
+        <span id="badge" class="badge" hidden></span>
+        <div class="tabs" role="tablist" aria-label="How to show the run">
+          <button role="tab" id="tab-wire" aria-controls="wire" aria-selected="true" type="button">Wire</button>
+          <button role="tab" id="tab-log" aria-controls="log" aria-selected="false" type="button" tabindex="-1">Events</button>
+        </div>
+      </div>
+      <div id="wire" class="wire" role="tabpanel" aria-labelledby="tab-wire">
+        <canvas id="stage" tabindex="0" role="img" aria-label="Packets between the client and the server over time"></canvas>
+        <div id="stage-empty" class="empty">
+          <h2>Nothing has been sent yet</h2>
+          <p>The lab cuts a picture into 91 packets and sends them over real sockets. You will see each one travel, get lost and be sent again.</p>
+          <button class="button strong" type="button" id="first-run">Run the experiment</button>
+        </div>
+        <div id="tip" class="tip" role="status" hidden></div>
+        <div class="zoom"><button class="icon" type="button" id="zoom-in" aria-label="Show less time"><svg><use href="#i-plus"/></svg></button><button class="icon" type="button" id="zoom-out" aria-label="Show more time"><svg><use href="#i-minus"/></svg></button></div>
+        <ul class="key" aria-label="Key">
+          <li class="k-data">File piece</li><li class="k-ack">Receipt</li><li class="k-ctrl">Control</li><li class="k-loss">Lost</li>
+        </ul>
+      </div>
+      <div id="log" class="log" role="tabpanel" aria-labelledby="tab-log" hidden>
+        <div class="log-tools">
+          <input type="search" id="log-search" placeholder="Search events, for example timeout or 66" aria-label="Search events">
+          <select id="log-source" aria-label="Where"><option value="">Everywhere</option><option value="client">Client</option><option value="link">Link</option><option value="server">Server</option></select>
+          <select id="log-kind" aria-label="What"><option value="">All events</option><option value="trouble">Only trouble</option></select>
+          <span id="log-count"></span>
+        </div>
+        <div class="log-body" id="log-body" tabindex="0"><div id="log-space"></div></div>
+      </div>
+      <div class="transport" id="transport" aria-label="Playback">
+        <button class="icon" type="button" id="restart" aria-label="Back to the start"><svg><use href="#i-start"/></svg></button>
+        <button class="icon" type="button" id="step-back" aria-label="Previous packet"><svg><use href="#i-back"/></svg></button>
+        <button class="icon round" type="button" id="play" aria-label="Play"><svg><use href="#i-play"/></svg></button>
+        <button class="icon" type="button" id="step-next" aria-label="Next packet"><svg><use href="#i-next"/></svg></button>
+        <div class="scrub"><canvas id="scrub-marks" aria-hidden="true"></canvas><input type="range" id="scrub" min="0" max="1000" value="0" aria-label="Time"></div>
+        <output id="clock">0.0 s</output>
+        <select id="speed" aria-label="Playback speed">
+          <option value="1">Real time</option><option value="0.5">1/2 speed</option><option value="0.2" selected>1/5 speed</option><option value="0.1">1/10 speed</option><option value="0.04">1/25 speed</option>
+        </select>
+      </div>
+      <div class="charts">
+        <figure><div class="legend" id="rtt-key"><span class="k-rtt"><i></i>Round trip</span><span class="k-rto"><i></i>Timeout</span></div><figcaption>Round trip and timeout</figcaption><div id="chart-rtt" class="chart"></div></figure>
+        <figure><div class="legend" id="limit-key" hidden><span><i class="dashed"></i>Limit in theory</span></div><figcaption>File received in order</figcaption><div id="chart-bytes" class="chart"></div></figure>
+      </div>
+    </div>
+
+    <aside class="side" aria-label="Details">
+      <section class="file">
+        <h2 id="file-name">The file so far</h2>
+        <canvas id="picture" width="240" height="150" role="img" aria-label="The part of the picture that has arrived"></canvas>
+        <canvas id="pieces" role="img" aria-label="State of every piece of the file"></canvas>
+        <p id="pieces-text"></p>
+        <p id="verdict" class="verdict" hidden></p>
+      </section>
+      <section>
+        <h2>Both ends</h2>
+        <dl class="ends"><div><dt>Server</dt><dd id="sender-state">Not started</dd></div><div><dt>Client</dt><dd id="receiver-state">Not started</dd></div></dl>
+      </section>
+      <section>
+        <h2 id="numbers-title">So far</h2>
+        <dl id="numbers" class="numbers"></dl>
+      </section>
+    </aside>
+
+    <div id="caption" class="caption" hidden aria-live="polite">
+      <ol id="demo-steps"></ol>
+      <h2></h2><p></p>
+      <div class="caption-tools"><button class="button" type="button" id="demo-pause">Pause</button><button class="button" type="button" id="demo-next">Next</button><button class="button" type="button" id="demo-exit">Leave the demo</button></div>
+    </div>
+    <div id="finale" class="finale" hidden></div>
+  </section>
+
+  <section id="view-runs" class="page" aria-label="Runs" hidden>
+    <div class="page-head">
+      <div><h1>Runs</h1><p>Select up to four runs to compare them. Saved runs stay on this computer.</p></div>
+      <div class="row"><button class="button strong" type="button" id="race">Compare the methods</button><label class="button">Open a file<input type="file" id="import" accept=".json" class="hidden-input"></label></div>
+    </div>
+    <div id="compare" class="compare" hidden></div>
+    <div id="run-list"></div>
+    <h2 class="sub">Saved</h2>
+    <div id="saved-list"></div>
+  </section>
+
+  <section id="view-services" class="page" aria-label="Services" hidden>
+    <div class="page-head">
+      <div><h1>Services</h1><p>Real servers on loopback. DNS and DHCP are reached through the link you choose here.</p></div>
+      <label class="row">Link<select id="service-profile"></select></label>
+    </div>
+    <ul id="service-list" class="services"></ul>
+    <div class="duo">
+      <section id="dns">
+        <h2>DNS</h2>
+        <form id="dns-form" class="row">
+          <input name="name" value="www.lab.test" aria-label="Name" list="dns-names" spellcheck="false" autocapitalize="off">
+          <datalist id="dns-names"></datalist>
+          <select name="type" aria-label="Record type"><option>A</option><option>AAAA</option><option>CNAME</option><option>TXT</option></select>
+          <button class="button strong" type="submit">Look up</button>
+        </form>
+        <p id="dns-result" class="result" role="status">Ask twice: the second answer comes from the cache.</p>
+        <div id="dns-ladder" class="ladder"></div>
+        <h3>Cache <span id="cache-score"></span></h3>
+        <div id="cache"></div>
+      </section>
+      <section id="dhcp">
+        <h2>DHCP</h2>
+        <div class="row">
+          <button class="button strong" type="button" id="dhcp-join">Connect a new client</button>
+          <span id="pool"></span>
+        </div>
+        <p id="dhcp-result" class="result" role="status">A client asks for an address in four messages.</p>
+        <div id="dhcp-ladder" class="ladder"></div>
+        <h3>Leases</h3>
+        <div id="leases"></div>
+      </section>
+    </div>
+  </section>
+</main>
+
+<dialog id="packet" aria-labelledby="packet-title">
+  <div class="packet-head"><div><h2 id="packet-title"></h2><p id="packet-sub"></p></div><button class="icon" type="button" id="packet-close" aria-label="Close"><svg><use href="#i-close"/></svg></button></div>
+  <div class="packet-body"><table id="packet-fields"></table><div><pre id="packet-hex"></pre><p id="packet-note" class="note"></p></div></div>
+</dialog>
+<div id="toast" class="toast" role="alert" hidden></div>
+</body>
+</html>

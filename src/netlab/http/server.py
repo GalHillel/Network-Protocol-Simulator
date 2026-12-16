@@ -52,6 +52,7 @@ class HTTPServer(Service):
             return len(self._connections)
 
     def _open(self) -> None:
+        mimetypes.init()  # reads the Windows registry once; not during a request
         listener = tcp_listener(self._requested)
         self.address = listener.getsockname()
         self._watch(listener, self._accept)

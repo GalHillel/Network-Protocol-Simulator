@@ -77,6 +77,12 @@ class Trace:
         self._listeners: list[Listener] = []
         self.overflow = 0
 
+    def restart(self) -> None:
+        """Set the time to zero, for a run that had to wait for its turn."""
+        with self._lock:
+            self._origin = self._clock()
+            self.started_at = time.time()
+
     def now(self) -> float:
         return self._clock() - self._origin
 

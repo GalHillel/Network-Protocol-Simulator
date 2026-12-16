@@ -69,10 +69,13 @@ class Service(abc.ABC):
     def running(self) -> bool:
         return self._thread is not None and self._thread.is_alive()
 
-    def start(self) -> Service:
+    def start(self, *, same_address: bool = False) -> Service:
+        """Start, on the address of the previous time if ``same_address``."""
         with self._lifecycle:
             if self._thread is not None:
                 raise ServiceError(f"{self.name} is already running")
+            if same_address:
+                self._requested = self.address
             self._stopping.clear()
             self.error = None
             self._selector = selectors.DefaultSelector()

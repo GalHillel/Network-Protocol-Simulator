@@ -164,6 +164,7 @@ class TCPLink(Service):
         super().__init__(trace=trace)
         self._server = server
         self._profile = profile
+        self._ids = itertools.count()
         self._threads: list[threading.Thread] = []
 
     def _open(self) -> None:
@@ -205,7 +206,7 @@ class TCPLink(Service):
                 ends = Channel(near, stopping), Channel(far, stopping)
                 workers = []
                 for source, target, direction in ((*ends, UP), (*reversed(ends), DOWN)):
-                    line: queue.Queue[tuple[float, bytes]] = queue.Queue(maxsize=256)
+                    line: queue.Queue[tuple[float, bytes, int]] = queue.Queue(maxsize=256)
                     reader = (self._read, (source, line, direction, broken))
                     writer = (self._write, (target, line, broken))
                     for function, args in (reader, writer):
@@ -218,7 +219,7 @@ class TCPLink(Service):
     def _read(
         self,
         source: Channel,
-        line: queue.Queue[tuple[float, bytes]],
+        line: queue.Queue[tuple[float, bytes, int]],
         direction: str,
         broken: threading.Event,
     ) -> None:
@@ -233,15 +234,31 @@ class TCPLink(Service):
             now = self.clock()
             if profile.bandwidth_kbps:
                 free_at = max(now, free_at) + len(chunk) * 8 / (profile.bandwidth_kbps * 1000)
+            due, number = max(now, free_at) + profile.latency_ms / 1000, next(self._ids)
             if chunk:
-                self.trace.emit("link", "http", "relay", dir=direction, size=len(chunk))
-            line.put((max(now, free_at) + profile.latency_ms / 1000, chunk))
+                # What one recv() returned. Not a segment: those stay inside the kernel.
+                self.trace.emit(
+                    "link",
+                    "http",
+                    "packet",
+                    packet=number,
+                    dir=direction,
+                    type="STREAM",
+                    index=number,
+                    copy=1,
+                    size=len(chunk),
+                    cause="",
+                    copies=1,
+                    held_back=False,
+                    delay_ms=round((due - now) * 1000, 3),
+                )
+            line.put((due, chunk, number))
 
     def _write(
-        self, target: Channel, line: queue.Queue[tuple[float, bytes]], broken: threading.Event
+        self, target: Channel, line: queue.Queue[tuple[float, bytes, int]], broken: threading.Event
     ) -> None:
         while True:
-            due, chunk = line.get()
+            due, chunk, number = line.get()
             while (left := due - self.clock()) > 0 and not (
                 broken.is_set() or self._stopping.is_set()
             ):
@@ -252,6 +269,7 @@ class TCPLink(Service):
                 continue  # keep emptying the line, so the reader is never stuck on it
             try:
                 target.send(chunk, 15)
+                self.trace.emit("link", "http", "deliver", packet=number, duplicate=False)
             except OSError:
                 broken.set()
         try:

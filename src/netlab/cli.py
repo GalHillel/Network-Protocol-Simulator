@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import argparse
-import csv
 import io
 import json
 import sys
@@ -18,7 +17,7 @@ from .impairment import PROFILES
 from .lab import SCENARIOS, Plan, Run, perform
 from .lab.benchmark import benchmark, markdown
 from .lab.experiment import workspace
-from .pcap import write_pcapng
+from .lab.export import export
 from .trace import Event
 
 
@@ -155,24 +154,6 @@ def _export(args: argparse.Namespace) -> int:
     args.output.write_bytes(export(run, args.output.suffix))
     print(f"Wrote {args.output}")
     return 0
-
-
-def export(run: Run, suffix: str) -> bytes:
-    """A run as ``.json``, ``.csv`` or ``.pcapng``."""
-    events = run.trace.events()
-    if suffix == ".json":
-        return run.to_json().encode("utf-8")
-    if suffix == ".pcapng":
-        return write_pcapng(events, run.started_at)
-    if suffix == ".csv":
-        out = io.StringIO(newline="")
-        writer = csv.writer(out)
-        writer.writerow(["id", "seconds", "source", "protocol", "event", "details"])
-        for e in events:
-            details = json.dumps(e.data, ensure_ascii=False)
-            writer.writerow([e.id, f"{e.t:.6f}", e.source, e.proto, e.kind, details])
-        return out.getvalue().encode("utf-8")
-    raise ValueError("the output name must end in .pcapng, .csv or .json")
 
 
 def _bench(args: argparse.Namespace) -> int:
