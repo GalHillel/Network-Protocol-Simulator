@@ -39,4 +39,4 @@ The first release. The protocols were rebuilt, so the modules and commands from 
 
 ### Removed
 
-- The old course report and screen recordings, which described earlier code and had personal details.
+- Documents and recordings that described earlier code.
