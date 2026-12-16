@@ -17,7 +17,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 
 from .impairment import DOWN, UP, Impairment, Profile
-from .net import Address, receive, send, tcp_listener, udp_socket
+from .net import Address, Channel, receive, send, tcp_listener, udp_socket
 from .service import Service
 from .trace import NULL_TRACE, Trace
 
@@ -164,9 +164,7 @@ class TCPLink(Service):
         super().__init__(trace=trace)
         self._server = server
         self._profile = profile
-        self._open_sockets: set[socket.socket] = set()
         self._threads: list[threading.Thread] = []
-        self._guard = threading.Lock()
 
     def _open(self) -> None:
         listener = tcp_listener(self._requested)
@@ -175,110 +173,88 @@ class TCPLink(Service):
 
     def _accept(self, listener: socket.socket) -> None:
         try:
-            near, _ = listener.accept()
+            sock, _ = listener.accept()
         except (BlockingIOError, ConnectionError):
             return
         self._threads = [thread for thread in self._threads if thread.is_alive()]
-        if len(self._threads) >= 4 * 16:
-            near.close()
+        if len(self._threads) >= _MAX_CLIENTS:
+            sock.close()
             return
-        try:
-            far = socket.create_connection(self._server, timeout=2)
-        except OSError:
-            near.close()
-            return
-        pair = _Pair(near, far)
-        with self._guard:
-            self._open_sockets |= {near, far}
-        for source, target, direction in ((near, far, UP), (far, near, DOWN)):
-            for sock in (source,):
-                sock.setblocking(True)
-                sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
-            line: queue.Queue[tuple[float, bytes]] = queue.Queue(maxsize=256)
-            for target_function, args in (
-                (self._read, (source, line, direction)),
-                (self._write, (target, line, pair)),
-            ):
-                thread = threading.Thread(target=target_function, args=args, daemon=True)
-                thread.start()
-                self._threads.append(thread)
+        thread = threading.Thread(target=self._relay, args=(sock,), daemon=True)
+        self._threads.append(thread)
+        thread.start()
+
+    def _close(self) -> None:
+        for thread in self._threads:
+            thread.join(2)
+        self._threads.clear()
+
+    def _relay(self, near: socket.socket) -> None:
+        """One connection: four workers, a reader and a writer for each direction."""
+        with near:
+            try:
+                far = socket.create_connection(self._server, timeout=2)
+            except OSError:
+                return
+            with far:
+                broken = threading.Event()
+
+                def stopping() -> bool:
+                    return broken.is_set() or self._stopping.is_set()
+
+                ends = Channel(near, stopping), Channel(far, stopping)
+                workers = []
+                for source, target, direction in ((*ends, UP), (*reversed(ends), DOWN)):
+                    line: queue.Queue[tuple[float, bytes]] = queue.Queue(maxsize=256)
+                    reader = (self._read, (source, line, direction, broken))
+                    writer = (self._write, (target, line, broken))
+                    for function, args in (reader, writer):
+                        workers.append(threading.Thread(target=function, args=args, daemon=True))
+                for worker in workers:
+                    worker.start()
+                for worker in workers:
+                    worker.join()
 
     def _read(
-        self, source: socket.socket, line: queue.Queue[tuple[float, bytes]], direction: str
+        self,
+        source: Channel,
+        line: queue.Queue[tuple[float, bytes]],
+        direction: str,
+        broken: threading.Event,
     ) -> None:
         profile, free_at = self._profile, 0.0
         chunk = b"-"
         while chunk:
             try:
-                chunk = source.recv(16 * 1024)
+                chunk = source.recv(16 * 1024, None)
             except OSError:
+                broken.set()
                 chunk = b""
             now = self.clock()
             if profile.bandwidth_kbps:
                 free_at = max(now, free_at) + len(chunk) * 8 / (profile.bandwidth_kbps * 1000)
-            due = max(now, free_at) + profile.latency_ms / 1000
             if chunk:
                 self.trace.emit("link", "http", "relay", dir=direction, size=len(chunk))
-            line.put((due, chunk))
+            line.put((max(now, free_at) + profile.latency_ms / 1000, chunk))
 
     def _write(
-        self, target: socket.socket, line: queue.Queue[tuple[float, bytes]], pair: _Pair
+        self, target: Channel, line: queue.Queue[tuple[float, bytes]], broken: threading.Event
     ) -> None:
-        broken = False
         while True:
             due, chunk = line.get()
-            if broken and chunk:
-                continue  # keep emptying the line, so the reader can finish
-            while (left := due - self.clock()) > 0 and not self._stopping.is_set():
+            while (left := due - self.clock()) > 0 and not (
+                broken.is_set() or self._stopping.is_set()
+            ):
                 time.sleep(min(left, 0.05))
-            try:
-                if chunk:
-                    target.sendall(chunk)
-                else:
-                    target.shutdown(socket.SHUT_WR)
-            except OSError:
-                broken = True
-                pair.abort()
             if not chunk:
                 break
-        if pair.finished():
-            with self._guard:
-                self._open_sockets -= {pair.near, pair.far}
-            pair.close()
-
-    def _close(self) -> None:
-        with self._guard:
-            sockets = list(self._open_sockets)
-        for sock in sockets:
+            if broken.is_set():
+                continue  # keep emptying the line, so the reader is never stuck on it
             try:
-                sock.shutdown(socket.SHUT_RDWR)
+                target.send(chunk, 15)
             except OSError:
-                pass
-        for thread in self._threads:
-            thread.join(2)
-        self._threads.clear()
-
-
-class _Pair:
-    """The two connections of one relay. Closed when both directions have ended."""
-
-    def __init__(self, near: socket.socket, far: socket.socket) -> None:
-        self.near, self.far = near, far
-        self._left = 2
-        self._lock = threading.Lock()
-
-    def finished(self) -> bool:
-        with self._lock:
-            self._left -= 1
-            return self._left == 0
-
-    def abort(self) -> None:
-        for sock in (self.near, self.far):
-            try:
-                sock.shutdown(socket.SHUT_RDWR)
-            except OSError:
-                pass
-
-    def close(self) -> None:
-        self.near.close()
-        self.far.close()
+                broken.set()
+        try:
+            target.sock.shutdown(socket.SHUT_WR)  # pass on the end of the stream
+        except OSError:
+            pass

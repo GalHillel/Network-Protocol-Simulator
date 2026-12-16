@@ -7,6 +7,7 @@ import selectors
 import socket
 import sys
 import time
+from collections.abc import Callable
 from typing import Any
 
 Address = tuple[str, int]
@@ -94,6 +95,54 @@ def send(sock: socket.socket, data: bytes, address: Address | None = None) -> bo
         return True
     except (BlockingIOError, InterruptedError, ConnectionError):
         return False
+
+
+class Stopped(ConnectionError):
+    """The service is stopping, so the exchange was abandoned."""
+
+
+class Channel:
+    """A connected TCP socket whose blocking calls also end when the service stops.
+
+    Closing or shutting down a socket from another thread does not wake a ``recv``
+    with a timeout on Windows. So each wait is cut in short slices, and between them
+    the flag is checked.
+    """
+
+    _SLICE = 0.05
+
+    def __init__(self, sock: socket.socket, stopping: Callable[[], bool] = lambda: False) -> None:
+        self.sock = sock
+        self._stopping = stopping
+        sock.settimeout(self._SLICE)
+        sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+
+    def recv(self, size: int, timeout: float | None) -> bytes:
+        """Between 1 and ``size`` bytes, or nothing at the end of the stream."""
+        deadline = None if timeout is None else time.monotonic() + timeout
+        while True:
+            self._check(deadline)
+            try:
+                return self.sock.recv(size)
+            except TimeoutError:
+                continue
+
+    def send(self, data: bytes, timeout: float | None) -> None:
+        """All of ``data``. The kernel may take less in one call, so loop."""
+        view = memoryview(data)
+        deadline = None if timeout is None else time.monotonic() + timeout
+        while view:
+            self._check(deadline)
+            try:
+                view = view[self.sock.send(view) :]
+            except TimeoutError:
+                continue
+
+    def _check(self, deadline: float | None) -> None:
+        if self._stopping():
+            raise Stopped("the service is stopping")
+        if deadline is not None and time.monotonic() >= deadline:
+            raise TimeoutError
 
 
 def wait(selector: selectors.BaseSelector, timeout: float | None) -> list[Any]:
