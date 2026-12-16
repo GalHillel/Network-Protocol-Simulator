@@ -16,9 +16,9 @@
 
 UDP may lose a packet, repeat it or deliver it late, and it tells nobody. This project builds a reliable file transfer on top of it in Python, runs it across a network that fails in ways you choose, and records what happens to each packet. There is also HTTP, DNS and DHCP, all written from the RFCs up, with no dependencies.
 
-[![Two real transfers. Packet 12 is lost, a timer runs out and it is sent again. Then 16 packets travel at once over a link that loses 12% of them, and the picture still arrives complete.](docs/media/demo.gif)](docs/media/demo.mp4)
+![Two real transfers. Packet 12 is lost, a timer runs out and it is sent again. Then 16 packets travel at once over a link that loses 12% of them, and the picture still arrives complete.](docs/media/demo.gif)
 
-<p align="center"><sub>Real packets, replayed slowly. The picture is drawn from the bytes that arrived. <a href="docs/media/demo.mp4">Watch the 44-second video</a>.</sub></p>
+<p align="center"><sub>Real packets, replayed slowly. The picture is drawn from the bytes that arrived. <a href="https://github.com/GalHillel/Network-Protocol-Simulator/raw/main/docs/media/demo.mp4">Download the full demo video</a> (44 seconds, 5 MB).</sub></p>
 
 ## The same bad link, two ways to use it
 
